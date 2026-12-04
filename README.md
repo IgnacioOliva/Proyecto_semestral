@@ -2,7 +2,7 @@
 
 Aplicación web fullstack para la tienda de instrumentos musicales, audio e iluminación **Sonido Vivo** (Arlegui #450, Viña del Mar).
 
-- **Backend:** Java 21, Spring Boot 4.1.2, Spring Data JPA, Spring Security + JWT (`jjwt`), Swagger/OpenAPI (`springdoc`), driver MariaDB/MySQL y H2 para desarrollo rápido.
+- **Backend:** Java 21, Spring Boot 4.1.2, Spring Data JPA, Spring Security + JWT (`jjwt`), Swagger/OpenAPI (`springdoc`), persistencia por defecto en **MariaDB/MySQL (XAMPP)** y H2 exclusivo para pruebas automatizadas.
 - **Frontend:** React 19, Vite 8, React Router 7, Bootstrap 5, Vitest + React Testing Library.
 
 ---
@@ -24,29 +24,30 @@ Se incluyen archivos de referencia en cada carpeta:
 
 ### Backend (`backend/.env.example`)
 
-| Variable | Valor por defecto | Descripción |
-| :--- | :--- | :--- |
-| `DB_PORT` | `3306` | Puerto de MySQL / MariaDB (perfil `mysql`). |
-| `DB_USER` | `root` | Usuario de la base de datos (perfil `mysql`). |
-| `DB_PASSWORD` | *(vacío)* | Contraseña de la base de datos (perfil `mysql`). |
-| `JWT_SECRET` | `sonidovivo-clave-jwt-de-desarrollo-32bytes` | Clave simétrica HMAC para firmar JWT (mínimo 32 bytes). |
-| `JWT_EXPIRATION_MINUTES` | `120` | Vigencia del token JWT en minutos. |
+| Variable                   | Valor por defecto                              | Descripción                                              |
+| :------------------------- | :--------------------------------------------- | :-------------------------------------------------------- |
+| `DB_PORT`                | `3306`                                       | Puerto de MySQL / MariaDB (XAMPP).                        |
+| `DB_NAME`                | `sonidovivo`                                 | Nombre de la base de datos en MySQL / MariaDB.            |
+| `DB_USER`                | `root`                                       | Usuario de la base de datos.                              |
+| `DB_PASSWORD`            | *(vacío)*                                   | Contraseña de la base de datos.                          |
+| `JWT_SECRET`             | `sonidovivo-clave-jwt-de-desarrollo-32bytes` | Clave simétrica HMAC para firmar JWT (mínimo 32 bytes). |
+| `JWT_EXPIRATION_MINUTES` | `120`                                        | Vigencia del token JWT en minutos.                        |
 
 ### Frontend (`frontend/.env.example`)
 
-| Variable | Valor por defecto | Descripción |
-| :--- | :--- | :--- |
+| Variable         | Valor por defecto         | Descripción                                          |
+| :--------------- | :------------------------ | :---------------------------------------------------- |
 | `VITE_API_URL` | `http://localhost:8080` | URL base del backend Spring Boot consumido por React. |
 
 Si necesitas cambiar la URL de la API, copia `frontend/.env.example` como `frontend/.env` y ajusta `VITE_API_URL`.
 
 ---
 
-## 3. Inicialización de la base de datos
+## 3. Inicialización de la base de datos (XAMPP / MariaDB)
 
-### Opción A: MySQL / MariaDB con XAMPP (perfil `mysql`)
+El backend se conecta **por defecto a MySQL / MariaDB en el puerto `3306`** (`backend/src/main/resources/application.properties`), mientras que H2 en memoria queda reservado únicamente para las pruebas automatizadas (`backend/src/test/resources/application.properties`).
 
-1. Inicia el módulo **MySQL** en el panel de control de XAMPP.
+1. Inicia el módulo **MySQL** en el panel de control de XAMPP (puerto `3306`).
 2. Abre **phpMyAdmin** (o un cliente MySQL) y ejecuta el script [`backend/sql/01_crear_sonidovivo.sql`](backend/sql/01_crear_sonidovivo.sql):
 
 ```sql
@@ -55,11 +56,7 @@ CREATE DATABASE IF NOT EXISTS sonidovivo
   COLLATE utf8mb4_unicode_ci;
 ```
 
-3. Al iniciar el backend con el perfil `mysql`, Hibernate crea/actualiza las tablas automáticamente (`ddl-auto=update`) a partir de las entidades JPA (`Producto`, `Pedido`, `DetallePedido`, `Usuario`) y `DatosDemo` carga los datos iniciales si las tablas están vacías.
-
-### Opción B: Base de datos H2 en memoria (perfil por defecto)
-
-Si no se especifica el perfil `mysql`, el backend arranca contra `jdbc:h2:mem:sonidovivo` con consola habilitada en `http://localhost:8080/h2-console` y los mismos datos semilla cargados automáticamente.
+3. Al iniciar el backend, Hibernate crea/actualiza las tablas automáticamente (`ddl-auto=update`) a partir de las entidades JPA (`producto`, `pedido`, `detalle_pedido`, `usuario`) y `DatosDemo` carga los datos iniciales si las tablas están vacías. Los pedidos y cambios de stock persisten en disco incluso al reiniciar el servidor.
 
 ---
 
@@ -67,16 +64,7 @@ Si no se especifica el perfil `mysql`, el backend arranca contra `jdbc:h2:mem:so
 
 ### Paso 1: Levantar el backend (puerto `8080`)
 
-Abre una terminal en `backend/`:
-
-- **Con MySQL / MariaDB (XAMPP):**
-
-```powershell
-cd backend
-.\mvnw.cmd "-Dspring-boot.run.profiles=mysql" spring-boot:run
-```
-
-- **Con H2 en memoria (prueba local rápida):**
+Con **MySQL de XAMPP** encendido y la base `sonidovivo` creada, abre una terminal en `backend/`:
 
 ```powershell
 cd backend
@@ -84,7 +72,7 @@ cd backend
 ```
 
 > Si en la red local Maven Central devuelve error HTTP 429, agrega el espejo configurado:
-> `.\mvnw.cmd -s .\settings-google.xml "-Dspring-boot.run.profiles=mysql" spring-boot:run`
+> `.\mvnw.cmd -s .\settings-google.xml spring-boot:run`
 
 Cuando arranque correctamente, la API quedará disponible en `http://localhost:8080` y Swagger UI en `http://localhost:8080/swagger-ui/index.html`.
 
@@ -106,10 +94,10 @@ Abre la aplicación en `http://localhost:5173` (también se permite `http://127.
 
 Al iniciar, `DatosDemo` crea automáticamente **2 usuarios** (contraseñas cifradas con BCrypt) y **51 productos** de catálogo (`ProductosIniciales`):
 
-| Rol | Usuario | Contraseña | Permisos en Frontend | Permisos en Backend |
-| :--- | :--- | :--- | :--- | :--- |
-| **`ADMIN`** | `admin` | `admin123` | Acceso a Catálogo, Carrito y **Gestión Stock** (`/admin`). | Acceso total a `/auth/me` y todos los endpoints `/api/**` (CRUD de Productos, Pedidos, Usuarios y consulta de DetallePedidos). |
-| **`USER`** | `usuario` | `usuario123` | Acceso a Catálogo y Carrito (registrar pedidos). No ve el enlace **Gestión Stock**; si navega a `/admin` es redirigido a `/sin-permiso` (403). | `GET /auth/me`, `GET /api/Productos`, `GET /api/Productos/{id}` y `POST /api/Pedidos`. Cualquier otro endpoint `/api/**` (por ejemplo `PUT`/`POST`/`DELETE` en Productos o `GET /api/Pedidos`) responde **403 Forbidden**. |
+| Rol                 | Usuario     | Contraseña    | Permisos en Frontend                                                                                                                                       | Permisos en Backend                                                                                                                                                                                                                                |
+| :------------------ | :---------- | :------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`ADMIN`** | `admin`   | `admin123`   | Acceso a Catálogo, Carrito y **Gestión Stock** (`/admin`).                                                                                       | Acceso total a `/auth/me` y todos los endpoints `/api/**` (CRUD de Productos, Pedidos, Usuarios y consulta de DetallePedidos).                                                                                                                 |
+| **`USER`**  | `usuario` | `usuario123` | Acceso a Catálogo y Carrito (registrar pedidos). No ve el enlace **Gestión Stock**; si navega a `/admin` es redirigido a `/sin-permiso` (403). | `GET /auth/me`, `GET /api/Productos`, `GET /api/Productos/{id}` y `POST /api/Pedidos`. Cualquier otro endpoint `/api/**` (por ejemplo `PUT`/`POST`/`DELETE` en Productos o `GET /api/Pedidos`) responde **403 Forbidden**. |
 
 ---
 
@@ -154,11 +142,11 @@ Comando de ejecución desde `backend/`:
 .\mvnw.cmd test
 ```
 
-| Archivo de prueba | Tipo | Casos cubiertos |
-| :--- | :--- | :--- |
-| `backend/src/test/java/com/example/demo/DemoApplicationTests.java` | Integración de contexto (`@SpringBootTest`) | Verifica el levantamiento completo del contexto de Spring Boot, repositorios JPA, seguridad y carga de `DatosDemo`. |
-| `backend/src/test/java/com/example/demo/AuthMeSecurityTest.java` | Integración web/seguridad (`@WebMvcTest` + `MockMvc`) | 1) `GET /auth/me` sin token responde `401 Unauthorized`.<br>2) `GET /auth/me` con token válido de rol `USER` responde `200 OK` con `username` y `rol`. |
-| `backend/src/test/java/com/example/demo/SecurityFlowTest.java` | Integración web/autorización (`@WebMvcTest` + `MockMvc`) | 1) `POST /api/Productos` sin token responde `401 Unauthorized`.<br>2) `GET /api/Productos` con rol `USER` responde `200 OK`.<br>3) `PUT /api/Productos/1` con rol `USER` responde `403 Forbidden`.<br>4) `PUT /api/Productos/1` con rol `ADMIN` responde `200 OK`. |
+| Archivo de prueba                                                    | Tipo                                                           | Casos cubiertos                                                                                                                                                                                                                                                              |
+| :------------------------------------------------------------------- | :------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `backend/src/test/java/com/example/demo/DemoApplicationTests.java` | Integración de contexto (`@SpringBootTest`)                 | Verifica el levantamiento completo del contexto de Spring Boot, repositorios JPA, seguridad y carga de `DatosDemo`.                                                                                                                                                        |
+| `backend/src/test/java/com/example/demo/AuthMeSecurityTest.java`   | Integración web/seguridad (`@WebMvcTest` + `MockMvc`)     | 1) `GET /auth/me` sin token responde `401 Unauthorized`.2) `GET /auth/me` con token válido de rol `USER` responde `200 OK` con `username` y `rol`.                                                                                                            |
+| `backend/src/test/java/com/example/demo/SecurityFlowTest.java`     | Integración web/autorización (`@WebMvcTest` + `MockMvc`) | 1) `POST /api/Productos` sin token responde `401 Unauthorized`.2) `GET /api/Productos` con rol `USER` responde `200 OK`.3) `PUT /api/Productos/1` con rol `USER` responde `403 Forbidden`.4) `PUT /api/Productos/1` con rol `ADMIN` responde `200 OK`. |
 
 **Resultado verificado:** 3 clases de prueba, **7 pruebas ejecutadas, 0 fallos**.
 
@@ -176,13 +164,13 @@ Para generar reporte de cobertura:
 npm run test:coverage
 ```
 
-| Archivo de prueba | Tipo | Casos cubiertos |
-| :--- | :--- | :--- |
-| `frontend/src/pages/Login.test.jsx` | Integración UI + `AuthProvider` + `fetch` | Validación de campos vacíos sin llamada HTTP, manejo de `401 Credenciales incorrectas`, login exitoso guardando JWT en `sessionStorage` y redirección según rol. |
-| `frontend/src/auth/session.test.js` | Unitaria de persistencia JWT | Guardar y recuperar sesión tras recarga, invalidación/limpieza automática por expiración, rechazo de JWT malformados y limpieza en cierre de sesión. |
-| `frontend/src/pages/Carrito.test.jsx` | Integración de componente | Confirmación de pedido previniendo submit por defecto y vaciando carrito; actualización de cantidad y eliminación de ítems. |
-| `frontend/src/pages/Contacto.test.jsx` | Integración de formulario | Validaciones de campos vacíos, correo inválido, rechazo de `validarTexto` y persistencia cuando los datos son válidos. |
-| `frontend/src/components/ProductoCard.test.jsx` | Componente UI | Renderizado de nombre, categoría y precio formateado en pesos chilenos. |
-| `frontend/src/utils/validaciones.test.js` | Unitaria | Validación de largo mínimo de texto y formato de correo electrónico. |
+| Archivo de prueba                                 | Tipo                                           | Casos cubiertos                                                                                                                                                          |
+| :------------------------------------------------ | :--------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `frontend/src/pages/Login.test.jsx`             | Integración UI + `AuthProvider` + `fetch` | Validación de campos vacíos sin llamada HTTP, manejo de `401 Credenciales incorrectas`, login exitoso guardando JWT en `sessionStorage` y redirección según rol. |
+| `frontend/src/auth/session.test.js`             | Unitaria de persistencia JWT                   | Guardar y recuperar sesión tras recarga, invalidación/limpieza automática por expiración, rechazo de JWT malformados y limpieza en cierre de sesión.                |
+| `frontend/src/pages/Carrito.test.jsx`           | Integración de componente                     | Confirmación de pedido previniendo submit por defecto y vaciando carrito; actualización de cantidad y eliminación de ítems.                                          |
+| `frontend/src/pages/Contacto.test.jsx`          | Integración de formulario                     | Validaciones de campos vacíos, correo inválido, rechazo de `validarTexto` y persistencia cuando los datos son válidos.                                              |
+| `frontend/src/components/ProductoCard.test.jsx` | Componente UI                                  | Renderizado de nombre, categoría y precio formateado en pesos chilenos.                                                                                                 |
+| `frontend/src/utils/validaciones.test.js`       | Unitaria                                       | Validación de largo mínimo de texto y formato de correo electrónico.                                                                                                  |
 
 **Resultado verificado:** 6 archivos de prueba, **20 pruebas ejecutadas, 0 fallos**.
